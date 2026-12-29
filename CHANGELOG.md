@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.36
+
+- Package `out/runtime` under a new version: the Marketplace 0.1.35 build predates the MCP proxy, and main kept the same version
+- MCP proxy: a renamed server is still matched by the package in its wrapped command line
+- MCP proxy: unset, missing, invalid or stale findings files are reported on stderr and in the event log; fail open stays the default, `CHAINTRAP_STRICT=1` blocks `tools/call` instead
+- MCP proxy: inspects all argument strings, including nested ones, up to 256 KiB; warns on credential-file reads/uploads and pipe-to-shell
+- MCP proxy: warns on injected instructions in tool results
+- MCP proxy: local JSONL event log with metadata only, rotation, owner-only permissions
+- Inventory reads Claude Code (`~/.claude.json`, `.mcp.json`), Codex (`~/.codex/config.toml`) and Grok (`~/.grok/config.toml`) MCP configs
+- Skill scan preview (`chaintrap.skillScanPreview`, off by default): warnings only; noisy heuristic families excluded
+- MCP proxy snippet JSON-encodes the installed extension path and warns if the proxy file is missing
+- Optional deep extension scan: `chaintrap.apiBase` no longer defaults to scan.chaintrap.com; the command says the scan is not available until a URL is set
+- Dev dependencies: `npm audit fix` and mocha 12.0.3
+
 ## 0.1.35
 
 - Dependencies tree groups malicious/vulnerable packages by ecosystem (npm, PyPI, Maven, crates.io, …)

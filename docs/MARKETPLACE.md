@@ -43,7 +43,9 @@ Living notes for listing `pri17m.chaintrap-agent-shield`. Marketing claims must 
 |---------|---------|
 | uv.lock | Watched, not parsed |
 | Range specifiers (`^`) | Floor version stripped; not “any matching version” |
-| Skill/rule files | Inventoried; **heuristics off** |
+| Skill/rule files | Inventoried; heuristics only in the opt-in preview setting `chaintrap.skillScanPreview` (off by default), warnings only |
+| MCP proxy (stdio) | Blocks malicious pins, warns on argument and result patterns, local JSONL events |
+| Claude Code / Codex / Grok MCP configs | Inventoried |
 | Scan skip-on-unchanged | Re-analyzes if no stored finding (0.1.8) |
 
 ### Do not market
@@ -100,3 +102,9 @@ Week 4: Compare-page blog vs Cisco/Snyk **without** claiming their features.
 ## Icon spec
 
 128×128 PNG (`media/icon.png`), `#081122` field, teal shield with interlocking chain links. Activity bar: `media/activitybar.svg`.
+
+## Update 2026-12-30
+
+- `docs/MARKETPLACE.md` is excluded from the VSIX. It is kept as listing notes.
+- Do not claim the runtime proxy is published until a release that contains `out/runtime/` is on the Marketplace.
+- Do not claim the skill scanner is on by default.

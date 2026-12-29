@@ -2,7 +2,7 @@
   "name": "chaintrap-agent-shield",
   "displayName": "Chaintrap Agent Shield — AI-Coding Security",
   "description": "AI-coding supply-chain security: scan npm/PyPI/Maven/Go/crates and other OSV ecosystems plus MCP pins, flag malware and CVEs, then Fix issues on manifests (not hashed lockfiles).",
-  "version": "0.1.35",
+  "version": "0.1.36",
   "publisher": "pri17m",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -181,8 +181,8 @@
       "properties": {
         "chaintrap.apiBase": {
           "type": "string",
-          "default": "https://scan.chaintrap.com",
-          "description": "Chaintrap API base URL for optional deep VS Code extension scans."
+          "default": "",
+          "description": "Chaintrap API base URL for optional deep VS Code extension scans. Empty by default: the deep scan is not available until you set a URL."
         },
         "chaintrap.apiKey": {
           "type": "string",
@@ -215,7 +215,7 @@
     "@types/node": "20.19.43",
     "@types/vscode": "1.85.0",
     "@vscode/vsce": "3.9.2",
-    "mocha": "12.0.0",
+    "mocha": "12.0.3",
     "typescript": "5.9.3"
   },
   "repository": {
