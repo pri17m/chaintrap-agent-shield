@@ -90,11 +90,23 @@ No API key is required for the workspace scan. The extension reads dependency an
 
 <h2 style="font-family: Palatino, 'Palatino Linotype', 'Book Antiqua', Georgia, serif; font-weight: 700;">MCP proxy</h2>
 
-<p style="font-family: 'Trebuchet MS', 'Gill Sans', 'Segoe UI', sans-serif;">STDIO proxy that sits between the agent and a local MCP server. It reuses the local guard: <b>block</b> when the matched pin is malicious, <b>warn</b> on high/critical or tool-description heuristics, fail open otherwise. Findings are written to the extension global storage on each scan.</p>
+<p style="font-family: 'Trebuchet MS', 'Gill Sans', 'Segoe UI', sans-serif;">STDIO proxy that sits between the agent and a local MCP server. It <b>blocks</b> a <code>tools/call</code> when the server's pin is marked malicious, matching by package name, by the package in the wrapped command line (so renaming the server does not hide it), or by server id. It <b>warns</b> (and still forwards) on high/critical vulnerable pins, tool-description heuristics, credential-file reads or uploads and pipe-to-shell patterns in the arguments (nested values included, up to 256 KiB), and injected instructions in tool results and <code>tools/list</code> descriptions.</p>
+
+<p style="font-family: 'Trebuchet MS', 'Gill Sans', 'Segoe UI', sans-serif;">If the findings file is not set, missing, invalid or older than 7 days, the proxy says so on stderr and writes a <code>findings_status</code> event. By default it fails open. Set <code>CHAINTRAP_STRICT=1</code> to block <code>tools/call</code> while findings are not usable. Decisions are written as local JSONL events (owner-only permissions, rotated at 5 MiB). Events hold metadata only: no arguments, results or secrets.</p>
+
+<p style="font-family: 'Trebuchet MS', 'Gill Sans', 'Segoe UI', sans-serif;">Use <b>Chaintrap: Copy MCP proxy snippet</b> for a ready <code>mcp.json</code> block that points at the proxy inside the installed extension. From a source checkout you can run:</p>
 
 <pre style="font-family: 'Trebuchet MS', 'Gill Sans', 'Segoe UI', sans-serif;">node out/runtime/mcpProxyCli.js npx -y @modelcontextprotocol/server-filesystem /tmp</pre>
 
-<p style="font-family: 'Trebuchet MS', 'Gill Sans', 'Segoe UI', sans-serif;">Set <code>CHAINTRAP_FINDINGS_PATH</code>, <code>CHAINTRAP_SERVER_ID</code>, and <code>CHAINTRAP_PACKAGE_NAME</code>. Use <b>Chaintrap: Copy MCP proxy snippet</b> for a ready <code>mcp.json</code> block.</p>
+<p style="font-family: 'Trebuchet MS', 'Gill Sans', 'Segoe UI', sans-serif;">Environment: <code>CHAINTRAP_FINDINGS_PATH</code>, <code>CHAINTRAP_SERVER_ID</code>, <code>CHAINTRAP_PACKAGE_NAME</code>, optional <code>CHAINTRAP_STRICT</code>, <code>CHAINTRAP_EVENT_LOG</code> (path, or <code>off</code>) and <code>CHAINTRAP_FINDINGS_MAX_AGE_HOURS</code> (default 168). Only stdio servers can be wrapped; HTTP/SSE servers are not proxied.</p>
+
+<h2 style="font-family: Palatino, 'Palatino Linotype', 'Book Antiqua', Georgia, serif; font-weight: 700;">Agent MCP configs and skill scan preview</h2>
+
+<p style="font-family: 'Trebuchet MS', 'Gill Sans', 'Segoe UI', sans-serif;">MCP servers are also inventoried from Claude Code (<code>~/.claude.json</code> user and local scopes, workspace <code>.mcp.json</code>), Codex (<code>~/.codex/config.toml</code>, workspace <code>.codex/config.toml</code>) and Grok (<code>~/.grok/config.toml</code>, workspace <code>.grok/config.toml</code>). Home configs are read only in trusted workspaces.</p>
+
+<p style="font-family: 'Trebuchet MS', 'Gill Sans', 'Segoe UI', sans-serif;">The skill and rule scanner is a <b>preview</b> and is off by default (<code>chaintrap.skillScanPreview</code>). When enabled it shows warnings from local heuristics. Skill contents stay on the machine.</p>
+
+<p style="font-family: 'Trebuchet MS', 'Gill Sans', 'Segoe UI', sans-serif;">The optional deep scan of installed VS Code extensions needs <code>chaintrap.apiBase</code>. It is empty by default, and the command says the scan is not available until a URL is set.</p>
 
 <h2 style="font-family: Palatino, 'Palatino Linotype', 'Book Antiqua', Georgia, serif; font-weight: 700;">Commands</h2>
 

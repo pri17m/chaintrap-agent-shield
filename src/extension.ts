@@ -18,6 +18,7 @@ import { promptFindingInPanel } from "./ui/ackWebview";
 import { acknowledgeFindingWithPanel } from "./ui/ackCommand";
 import { evaluateMcpToolCall, type McpToolCallPayload } from "./runtime/mcpToolGuard";
 import { join } from "node:path";
+import { buildProxySnippet } from "./runtime/proxySnippet";
 
 export function activate(context: vscode.ExtensionContext): void {
   const store = new StateStore(context);
@@ -82,24 +83,15 @@ export function activate(context: vscode.ExtensionContext): void {
       void controller.runBaseline(folders());
     }),
     vscode.commands.registerCommand("chaintrap.showMcpProxySnippet", async () => {
-      const proxyJs = join(context.extensionPath, "out", "runtime", "mcpProxyCli.js");
-      const snippet = [
-        "{",
-        '  "mcpServers": {',
-        '    "example": {',
-        '      "command": "node",',
-        `      "args": ["${proxyJs}", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/tmp"],`,
-        '      "env": {',
-        `        "CHAINTRAP_FINDINGS_PATH": "${findingsExportPath}",`,
-        '        "CHAINTRAP_SERVER_ID": "example",',
-        '        "CHAINTRAP_PACKAGE_NAME": "@modelcontextprotocol/server-filesystem"',
-        "      }",
-        "    }",
-        "  }",
-        "}",
-      ].join("\n");
-      await vscode.env.clipboard.writeText(snippet);
-      void vscode.window.showInformationMessage("Chaintrap MCP proxy snippet copied. Point mcp.json at the proxy; it wraps the real server and applies the local guard.");
+      const snippet = buildProxySnippet(context.extensionPath, findingsExportPath);
+      await vscode.env.clipboard.writeText(snippet.text);
+      if (!snippet.proxyPresent) {
+        void vscode.window.showWarningMessage(
+          "Chaintrap MCP proxy snippet copied, but the proxy file was not found at " + snippet.proxyPath + ". Reinstall the extension, then copy the snippet again.",
+        );
+        return;
+      }
+      void vscode.window.showInformationMessage("Chaintrap MCP proxy snippet copied. Point mcp.json at the proxy; it wraps the real server and applies the local guard. Copy it again after an extension update, because the install path includes the version.");
     }),
     vscode.commands.registerCommand("chaintrap.evaluateMcpToolCall", async (payload?: McpToolCallPayload) => {
       const findings = store.getFindings();
@@ -236,7 +228,13 @@ export function activate(context: vscode.ExtensionContext): void {
       const cfg = vscode.workspace.getConfiguration("chaintrap");
       const apiKey = await apiKeys.get();
       const inspected = cfg.inspect<string>("apiBase");
-      const rawApiBase = String(inspected?.globalValue ?? inspected?.defaultValue ?? "https://scan.chaintrap.com");
+      const rawApiBase = String(inspected?.globalValue ?? inspected?.defaultValue ?? "");
+      if (!rawApiBase.trim()) {
+        void vscode.window.showInformationMessage(
+          "Chaintrap: the optional deep extension scan is not available because no API base URL is configured. Set chaintrap.apiBase in User settings to a Chaintrap API you run.",
+        );
+        return;
+      }
       const hasWorkspaceOverride = inspected?.workspaceValue !== undefined || inspected?.workspaceFolderValue !== undefined;
       if (hasWorkspaceOverride) {
         void vscode.window.showWarningMessage(
