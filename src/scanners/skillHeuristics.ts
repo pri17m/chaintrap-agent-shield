@@ -13,7 +13,8 @@ const EXFIL_RE =
 const PIPE_SHELL_RE = /\b(curl|wget|iwr|irm)\b[\s\S]{0,180}\|\s*(ba)?sh\b/i;
 const PASTE_PIPE_SHELL_RE =
   /\b(curl|wget)\b[\s\S]{0,120}(glot\.io|rentry\.co|pastebin\.com|hastebin\.com|paste\.c-net)[\s\S]{0,80}\|\s*(ba)?sh\b/i;
-const OBFUSCATED_RE = /\b(eval\s*\(|new Function\s*\(|atob\s*\(|Buffer\.from\s*\([^)]*base64|fromCharCode)\b/i;
+// Bare eval( / new Function( matched ordinary code samples (e.g. eval of a validated lambda), so only decode-style calls stay.
+const OBFUSCATED_RE = /\b(atob\s*\(|Buffer\.from\s*\([^)]*base64|fromCharCode)\b/i;
 const BASE64_BLOB_RE = /(?:[A-Za-z0-9+/]{80,}={0,2})/;
 const B64_PIPE_SHELL_RE = /base64\s+(-d|--decode|-D)\b[\s\S]{0,60}\|\s*(ba)?sh\b|\|\s*base64\s+(-d|--decode|-D)\b[\s\S]{0,40}\|\s*(ba)?sh\b/i;
 const DATA_URI_EXEC_RE = /data:(?:text\/html|application\/javascript|text\/javascript);base64,[A-Za-z0-9+/=]{40,}/i;
@@ -284,4 +285,17 @@ function dedupeHits(hits: HeuristicHit[]): HeuristicHit[] {
 
 function rank(s: HeuristicHit["severity"]): number {
   return s === "critical" ? 3 : s === "high" ? 2 : 1;
+}
+
+/**
+ * Families excluded from the preview scanner because they fired mostly on benign samples.
+ * Measured with scripts/measure-skill-scan.mjs on src/test/skill-corpus/corpus.json:
+ * exfil-env matched bare curl/wget, process.env and .env mentions; many-urls and creds-with-urls
+ * matched documentation that lists links or mentions api_key.
+ */
+export const PREVIEW_DISABLED_FAMILIES: ReadonlySet<string> = new Set(["exfil-env", "many-urls", "creds-with-urls"]);
+
+/** Preview skill scan: heuristic hits minus noisy families. Findings are warnings only. */
+export function previewSkillFindings(content: string, filename: string): HeuristicHit[] {
+  return collectHeuristicHits(content, filename).filter((h) => !PREVIEW_DISABLED_FAMILIES.has(h.family));
 }

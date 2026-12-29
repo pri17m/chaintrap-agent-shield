@@ -1,3 +1,4 @@
+import { previewSkillFindings } from "./skillHeuristics";
 import type { Finding, FindingSource, InventoryItem } from "../types";
 import { lockfileHint } from "./ecosystems";
 import { analyzePackages, type PackageToAnalyze } from "./packageAnalyzer";
@@ -125,6 +126,8 @@ function uncheckedMcpFindings(items: InventoryItem[], source: FindingSource): Fi
 export interface AnalyzeItemsOptions {
   /** Inventory keys whose hash is unchanged vs prior baseline — skip re-analysis. */
   skipKeys?: Set<string>;
+  /** Preview skill/rule heuristics (setting chaintrap.skillScanPreview, default off). */
+  skillScanPreview?: boolean;
 }
 
 /**
@@ -141,5 +144,35 @@ export async function analyzeItems(
   const skip = options?.skipKeys;
   const toAnalyze = skip ? items.filter((i) => !skip.has(i.key)) : items;
   const pkgs = await analyzePackages(packagesFromItems(toAnalyze), source, fetchImpl);
-  return [...pkgs, ...coverageFindings(toAnalyze, source), ...uncheckedMcpFindings(toAnalyze, source)];
+  const skills = options?.skillScanPreview ? skillPreviewFindings(toAnalyze, source) : [];
+  return [...pkgs, ...coverageFindings(toAnalyze, source), ...uncheckedMcpFindings(toAnalyze, source), ...skills];
+}
+
+/** Preview-only skill/rule findings. Warning severity at most high is kept, but nothing is blocked. */
+const pathSep = /[\\/]/;
+
+function skillPreviewFindings(items: InventoryItem[], source: FindingSource): Finding[] {
+  const now = new Date().toISOString();
+  const out: Finding[] = [];
+  for (const item of items) {
+    if ((item.kind !== "skill" && item.kind !== "rule") || !item.content) {
+      continue;
+    }
+    const name = item.path.split(pathSep).pop() || item.path;
+    for (const hit of previewSkillFindings(item.content, name)) {
+      out.push({
+        id: source + ":" + item.kind + ":preview:" + hit.family + ":" + item.path,
+        source,
+        surface: item.kind,
+        severity: hit.severity,
+        title: "Skill scan preview: " + hit.family,
+        message: hit.message + "\nPreview only: warning, not a verdict. Skill contents stay on this machine.",
+        path: item.path,
+        acknowledged: false,
+        workspaceRoot: item.workspaceRoot,
+        createdAt: now,
+      });
+    }
+  }
+  return out;
 }

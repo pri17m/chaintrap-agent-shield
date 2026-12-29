@@ -189,6 +189,11 @@
           "default": "",
           "markdownDescription": "**Deprecated.** Use **Chaintrap: Set API key** (SecretStorage). Plaintext values are migrated once on activate then cleared when possible."
         },
+        "chaintrap.skillScanPreview": {
+          "type": "boolean",
+          "default": false,
+          "description": "Preview: scan skill and rule files with local heuristics and show warnings. Off by default. Findings are warnings only; skill contents stay on this machine."
+        },
         "chaintrap.enableDeepExtensionScan": {
           "type": "boolean",
           "default": false,

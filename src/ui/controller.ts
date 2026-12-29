@@ -1,9 +1,13 @@
-import * as vscode from "vscode";
 import { writeFindingsExport } from "../runtime/findingsExport";
 
+import * as vscode from "vscode";
 import { analyzeItems } from "../scanners/itemAnalyzer";
 
 import { inventoryUserConfig, inventoryWorkspaceRoot } from "../scanners/inventory";
+
+function skillPreviewEnabled(): boolean {
+  return vscode.workspace.getConfiguration("chaintrap").get<boolean>("skillScanPreview", false) === true;
+}
 
 import { diffItems } from "../store/diffEngine";
 
@@ -373,7 +377,12 @@ export class ShieldController {
 
 
 
-      const findings = await analyzeItems(allItems, "baseline", undefined, { skipKeys });
+      const skillScanPreview = skillPreviewEnabled();
+      // Skipped (unchanged) skill files would never be preview-scanned, so scan them all when preview is on.
+      const findings = await analyzeItems(allItems, "baseline", undefined, {
+        skipKeys: skillScanPreview && skipKeys ? new Set([...skipKeys].filter((k) => !k.startsWith("skill:") && !k.startsWith("rule:"))) : skipKeys,
+        skillScanPreview,
+      });
 
       await this.store.setBaseline(this.store.snapshotFromItems("__user_config__", userItems));
 
@@ -524,7 +533,7 @@ export class ShieldController {
 
       }
 
-      const findings = await analyzeItems(deltaItems, "delta");
+      const findings = await analyzeItems(deltaItems, "delta", undefined, { skillScanPreview: skillPreviewEnabled() });
 
       const merged = applyDeltaFindings(this.store.getFindings(), findings, this.store.getAcks(), livePaths, openRoots, liveItems);
 
