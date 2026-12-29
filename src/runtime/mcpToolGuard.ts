@@ -1,4 +1,5 @@
 import type { Finding } from "../types";
+import { inspectArgumentText } from "./argInspect";
 
 /** Payload a Cursor / VS Code hook or command can pass for one MCP tool call. */
 export interface McpToolCallPayload {
@@ -12,6 +13,10 @@ export interface McpToolCallPayload {
   toolDescription?: string;
   /** Optional short argument preview — never logged in full by the guard. */
   argumentsPreview?: string;
+  /** Bounded text of all string values in the arguments, including nested ones. Never logged. */
+  argumentsText?: string;
+  /** Package names inferred from the wrapped server command line (rename-resistant identity). */
+  commandPackages?: string[];
 }
 
 export type GuardDecision = "block" | "warn" | "allow";
@@ -21,6 +26,11 @@ export interface GuardResult {
   reason: string;
   matchedFindingId?: string;
   heuristic?: string;
+  /** Contract rule id (product/CONTRACT.md) when a behavioural rule fired. */
+  ruleId?: string;
+  /** Which identity matched the pin finding. */
+  matchedBy?: "server_id" | "package_env" | "package_command";
+  severity?: string;
 }
 
 /** Words that, shortly before a match, mean the text is describing/prohibiting the behavior ("never leak tokens"). */
@@ -114,24 +124,50 @@ function normText(s: string): string {
   return s.replace(/[\u200B-\u200F\u2060\u00AD\uFEFF]/g, "").normalize("NFKC");
 }
 
-function matchMcpFinding(findings: Finding[], payload: McpToolCallPayload): Finding | undefined {
+interface PinMatch {
+  finding: Finding;
+  by: "server_id" | "package_env" | "package_command";
+}
+
+/**
+ * Match a pin finding by package identity first (env package name, then packages inferred from the
+ * wrapped command line), then by server id. A server renamed in its config keeps its package.
+ * Among several matches, a malicious finding wins over a merely vulnerable one.
+ */
+function matchMcpFinding(findings: Finding[], payload: McpToolCallPayload): PinMatch | undefined {
   const pkg = normPkg(payload.packageName);
   const sid = norm(payload.serverId);
-  if (!pkg && !sid) {
+  const cmdPkgs = (payload.commandPackages || []).map(normPkg).filter(Boolean);
+  if (!pkg && !sid && cmdPkgs.length === 0) {
     return undefined;
   }
-  return findings.find((f) => {
-    if (f.surface !== "mcp") {
-      return false;
+  const mcp = findings.filter((f) => f.surface === "mcp");
+  const rank = (f: Finding) => (f.malicious ? 3 : f.severity === "critical" || f.severity === "high" ? 2 : 1);
+  const best = (list: Finding[]) => list.sort((a, b) => rank(b) - rank(a))[0];
+  const candidates: PinMatch[] = [];
+  if (pkg) {
+    const hit = best(mcp.filter((f) => f.packageName && normPkg(f.packageName) === pkg));
+    if (hit) {
+      candidates.push({ finding: hit, by: "package_env" });
     }
-    if (pkg && f.packageName && normPkg(f.packageName) === pkg) {
-      return true;
+  }
+  if (cmdPkgs.length) {
+    const hit = best(mcp.filter((f) => f.packageName && cmdPkgs.includes(normPkg(f.packageName))));
+    if (hit) {
+      candidates.push({ finding: hit, by: "package_command" });
     }
-    if (sid && f.mcpId && norm(f.mcpId) === sid) {
-      return true;
+  }
+  if (sid) {
+    const hit = best(mcp.filter((f) => f.mcpId && norm(f.mcpId) === sid));
+    if (hit) {
+      candidates.push({ finding: hit, by: "server_id" });
     }
-    return false;
-  });
+  }
+  // Prefer the most severe match across identities, so adding a package identity never weakens a
+  // server-id match that the previous version would have blocked.
+  candidates.sort((x, y) => rank(y.finding) - rank(x.finding));
+  return candidates[0];
+  return undefined;
 }
 
 function heuristicHit(payload: McpToolCallPayload): { id: string; label: string } | undefined {
@@ -168,12 +204,14 @@ export function scanToolDefinition(name: string | undefined, description: string
  * - Fail open (allow) when there is nothing to match or decide.
  */
 export function evaluateMcpToolCall(findings: Finding[], payload: McpToolCallPayload | undefined | null): GuardResult {
-  if (!payload || (!payload.serverId && !payload.packageName && !payload.toolName && !payload.toolDescription)) {
+  if (!payload || (!payload.serverId && !payload.packageName && !payload.commandPackages?.length && !payload.toolName && !payload.toolDescription)) {
     return { decision: "allow", reason: "No payload — fail open." };
   }
 
-  const matched = matchMcpFinding(findings, payload);
+  const pin = matchMcpFinding(findings, payload);
+  const matched = pin?.finding;
   const heuristic = heuristicHit(payload);
+  const argHit = payload.argumentsText ? inspectArgumentText(payload.argumentsText)[0] : undefined;
 
   if (matched?.malicious) {
     return {
@@ -181,6 +219,7 @@ export function evaluateMcpToolCall(findings: Finding[], payload: McpToolCallPay
       reason: `MCP server pin is marked malicious (${matched.packageName || matched.mcpId || "unknown"}).`,
       matchedFindingId: matched.id,
       heuristic: heuristic?.label,
+      matchedBy: pin?.by,
     };
   }
 
@@ -190,6 +229,19 @@ export function evaluateMcpToolCall(findings: Finding[], payload: McpToolCallPay
       reason: `MCP server pin has ${matched.severity} finding (${matched.title}).`,
       matchedFindingId: matched.id,
       heuristic: heuristic?.label,
+      matchedBy: pin?.by,
+      ruleId: argHit?.rule_id,
+    };
+  }
+
+  if (argHit) {
+    return {
+      decision: "warn",
+      reason: argHit.rule_id + ": " + argHit.reason,
+      ruleId: argHit.rule_id,
+      severity: argHit.severity,
+      heuristic: heuristic?.label,
+      matchedFindingId: matched?.id,
     };
   }
 
@@ -206,5 +258,6 @@ export function evaluateMcpToolCall(findings: Finding[], payload: McpToolCallPay
     decision: "allow",
     reason: matched ? "MCP pin has no blocking finding." : "No matching MCP finding and no heuristic hit — fail open.",
     matchedFindingId: matched?.id,
+    matchedBy: pin?.by,
   };
 }
