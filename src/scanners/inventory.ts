@@ -39,7 +39,14 @@ import {
   parseTomlPackageTables,
   parseYarnLockBody,
 } from "./lockfileParsers";
-import { formatMcpInvocation, inferredFromMcpServer, parseMcpConfigJson } from "./mcpParser";
+import { formatMcpInvocation, inferredFromMcpServer, parseMcpConfigJson, type McpServerEntry } from "./mcpParser";
+import {
+  configFileTooLarge,
+  homeAgentMcpConfigs,
+  readAgentMcpConfig,
+  workspaceAgentMcpConfigs,
+  type AgentConfigFile,
+} from "./agentMcpConfigs";
 import { isExactNpmSpec, isExactPypiRequirement, pypiRequirementName } from "./pinSpec";
 
 export { parsePnpmPackageKey, parseYarnLockBody };
@@ -363,7 +370,35 @@ function parseMcpFile(filePath: string, workspaceRoot: string | undefined, items
   if (!raw) {
     return;
   }
-  for (const server of parseMcpConfigJson(raw)) {
+  addMcpServers(parseMcpConfigJson(raw), filePath, workspaceRoot, items);
+}
+
+/** Claude Code, Codex and Grok MCP config. Unreadable, oversized or invalid files add nothing. */
+function parseAgentMcpFile(file: AgentConfigFile, workspaceRoot: string | undefined, items: InventoryItem[]): void {
+  if (workspaceRoot) {
+    if (!safeExistingFilePath(file.path, { allowedRoots: [workspaceRoot] }).ok) {
+      return;
+    }
+  } else if (!safeExistingFilePath(file.path, { allowedExactFiles: [file.path] }).ok) {
+    return;
+  }
+  if (configFileTooLarge(file.path)) {
+    return;
+  }
+  const raw = readText(file.path, workspaceRoot);
+  if (!raw) {
+    return;
+  }
+  addMcpServers(readAgentMcpConfig(file, raw), file.path, workspaceRoot, items);
+}
+
+function addMcpServers(
+  servers: Array<McpServerEntry & { scope?: string }>,
+  filePath: string,
+  workspaceRoot: string | undefined,
+  items: InventoryItem[],
+): void {
+  for (const server of servers) {
     const inferred = inferredFromMcpServer(server);
     let version = inferred?.version;
     let pinExact: boolean | undefined;
@@ -375,7 +410,7 @@ function parseMcpFile(filePath: string, workspaceRoot: string | undefined, items
     } else if (inferred && version && isExactVersionString(version)) {
       pinExact = true;
     }
-    const key = `mcp:${filePath}:${server.id}`;
+    const key = server.scope ? `mcp:${filePath}:${server.scope}:${server.id}` : `mcp:${filePath}:${server.id}`;
     const command = formatMcpInvocation(server);
     items.push({
       key,
@@ -675,6 +710,9 @@ export function inventoryWorkspaceRoot(workspaceRoot: string): InventoryItem[] {
   if (safeExistingFilePath(mcpVscode, { allowedRoots: [workspaceRoot] }).ok) {
     parseMcpFile(mcpVscode, workspaceRoot, items);
   }
+  for (const f of workspaceAgentMcpConfigs(workspaceRoot)) {
+    parseAgentMcpFile(f, workspaceRoot, items);
+  }
   const skillFiles: string[] = [];
   walkFiles(path.join(workspaceRoot, ".cursor", "skills"), isSkillContentFile, skillFiles);
   walkFiles(path.join(workspaceRoot, ".claude", "skills"), isSkillContentFile, skillFiles);
@@ -718,6 +756,9 @@ export function inventoryUserConfig(): InventoryItem[] {
     if (safeExistingFilePath(p, { allowedExactFiles: [p] }).ok) {
       parseMcpFile(p, undefined, items);
     }
+  }
+  for (const f of homeAgentMcpConfigs(os.homedir())) {
+    parseAgentMcpFile(f, undefined, items);
   }
   const skillFiles: string[] = [];
   for (const d of cfg.skillDirs) {

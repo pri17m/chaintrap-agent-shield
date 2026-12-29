@@ -10,6 +10,9 @@ export interface HomeWatchRoot {
 export function homeWatchRoots(home = os.homedir()): HomeWatchRoot[] {
   return [
     { dir: path.join(home, ".cursor"), pattern: "mcp.json" },
+    { dir: home, pattern: ".claude.json" },
+    { dir: path.join(home, ".codex"), pattern: "config.toml" },
+    { dir: path.join(home, ".grok"), pattern: "config.toml" },
     { dir: path.join(home, ".cursor", "skills"), pattern: "**/*" },
     { dir: path.join(home, ".cursor", "commands"), pattern: "**/*" },
     { dir: path.join(home, ".cursor", "rules"), pattern: "**/*" },
